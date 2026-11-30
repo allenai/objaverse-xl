@@ -7,7 +7,7 @@ import multiprocessing
 import os
 import urllib.request
 import warnings
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from tqdm import tqdm
 
@@ -15,20 +15,29 @@ BASE_PATH = os.path.join(os.path.expanduser("~"), ".objaverse")
 
 __version__ = "<REPLACE_WITH_VERSION>"
 _VERSIONED_PATH = os.path.join(BASE_PATH, "hf-objaverse-v1")
+_DataDir = Union[str, os.PathLike]
 
 
-def load_annotations(uids: Optional[List[str]] = None) -> Dict[str, Any]:
+def _resolve_data_dir(data_dir: Optional[_DataDir]) -> str:
+    return _VERSIONED_PATH if data_dir is None else os.path.expanduser(data_dir)
+
+
+def load_annotations(
+    uids: Optional[List[str]] = None, *, data_dir: Optional[_DataDir] = None
+) -> Dict[str, Any]:
     """Load the full metadata of all objects in the dataset.
 
     Args:
         uids: A list of uids with which to load metadata. If None, it loads
         the metadata for all uids.
+        data_dir: Local cache directory. Defaults to ~/.objaverse/hf-objaverse-v1.
 
     Returns:
         A dictionary mapping the uid to the metadata.
     """
-    metadata_path = os.path.join(_VERSIONED_PATH, "metadata")
-    object_paths = _load_object_paths()
+    cache_dir = _resolve_data_dir(data_dir)
+    metadata_path = os.path.join(cache_dir, "metadata")
+    object_paths = _load_object_paths(cache_dir)
     dir_ids = (
         set(object_paths[uid].split("/")[1] for uid in uids)
         if uids is not None
@@ -55,7 +64,7 @@ def load_annotations(uids: Optional[List[str]] = None) -> Dict[str, Any]:
     return out
 
 
-def _load_object_paths() -> Dict[str, str]:
+def _load_object_paths(cache_dir: str) -> Dict[str, str]:
     """Load the object paths from the dataset.
 
     The object paths specify the location of where the object is located
@@ -65,7 +74,7 @@ def _load_object_paths() -> Dict[str, str]:
         A dictionary mapping the uid to the object path.
     """
     object_paths_file = "object-paths.json.gz"
-    local_path = os.path.join(_VERSIONED_PATH, object_paths_file)
+    local_path = os.path.join(cache_dir, object_paths_file)
     if not os.path.exists(local_path):
         hf_url = f"https://huggingface.co/datasets/allenai/objaverse/resolve/main/{object_paths_file}"
         # wget the file and put it in local_path
@@ -76,13 +85,16 @@ def _load_object_paths() -> Dict[str, str]:
     return object_paths
 
 
-def load_uids() -> List[str]:
+def load_uids(*, data_dir: Optional[_DataDir] = None) -> List[str]:
     """Load the uids from the dataset.
+
+    Args:
+        data_dir: Local cache directory. Defaults to ~/.objaverse/hf-objaverse-v1.
 
     Returns:
         A list of uids.
     """
-    return list(_load_object_paths().keys())
+    return list(_load_object_paths(_resolve_data_dir(data_dir)).keys())
 
 
 def _download_object(
@@ -90,19 +102,23 @@ def _download_object(
     object_path: str,
     total_downloads: float,
     start_file_count: int,
+    cache_dir: str,
 ) -> Tuple[str, str]:
     """Download the object for the given uid.
 
     Args:
         uid: The uid of the object to load.
         object_path: The path to the object in the Hugging Face repo.
+        total_downloads: The number of objects scheduled for download.
+        start_file_count: The number of cached objects before the download.
+        cache_dir: The local cache directory.
 
     Returns:
         The local path of where the object was downloaded.
     """
     # print(f"downloading {uid}")
-    local_path = os.path.join(_VERSIONED_PATH, object_path)
-    tmp_local_path = os.path.join(_VERSIONED_PATH, object_path + ".tmp")
+    local_path = os.path.join(cache_dir, object_path)
+    tmp_local_path = local_path + ".tmp"
     hf_url = (
         f"https://huggingface.co/datasets/allenai/objaverse/resolve/main/{object_path}"
     )
@@ -112,7 +128,7 @@ def _download_object(
 
     os.rename(tmp_local_path, local_path)
 
-    files = glob.glob(os.path.join(_VERSIONED_PATH, "glbs", "*", "*.glb"))
+    files = glob.glob(os.path.join(cache_dir, "glbs", "*", "*.glb"))
     print(
         "Downloaded",
         len(files) - start_file_count,
@@ -124,7 +140,9 @@ def _download_object(
     return uid, local_path
 
 
-def load_objects(uids: List[str], download_processes: int = 1) -> Dict[str, str]:
+def load_objects(
+    uids: List[str], download_processes: int = 1, *, data_dir: Optional[_DataDir] = None
+) -> Dict[str, str]:
     """Return the path to the object files for the given uids.
 
     If the object is not already downloaded, it will be downloaded.
@@ -132,12 +150,14 @@ def load_objects(uids: List[str], download_processes: int = 1) -> Dict[str, str]
     Args:
         uids: A list of uids.
         download_processes: The number of processes to use to download the objects.
+        data_dir: Local cache directory. Defaults to ~/.objaverse/hf-objaverse-v1.
 
     Returns:
         A dictionary mapping the object uid to the local path of where the object
         downloaded.
     """
-    object_paths = _load_object_paths()
+    cache_dir = _resolve_data_dir(data_dir)
+    object_paths = _load_object_paths(cache_dir)
     out = {}
     if download_processes == 1:
         uids_to_download = []
@@ -148,19 +168,17 @@ def load_objects(uids: List[str], download_processes: int = 1) -> Dict[str, str]
                 warnings.warn(f"Could not find object with uid {uid}. Skipping it.")
                 continue
             object_path = object_paths[uid]
-            local_path = os.path.join(_VERSIONED_PATH, object_path)
+            local_path = os.path.join(cache_dir, object_path)
             if os.path.exists(local_path):
                 out[uid] = local_path
                 continue
             uids_to_download.append((uid, object_path))
         if len(uids_to_download) == 0:
             return out
-        start_file_count = len(
-            glob.glob(os.path.join(_VERSIONED_PATH, "glbs", "*", "*.glb"))
-        )
+        start_file_count = len(glob.glob(os.path.join(cache_dir, "glbs", "*", "*.glb")))
         for uid, object_path in uids_to_download:
             uid, local_path = _download_object(
-                uid, object_path, len(uids_to_download), start_file_count
+                uid, object_path, len(uids_to_download), start_file_count, cache_dir
             )
             out[uid] = local_path
     else:
@@ -172,7 +190,7 @@ def load_objects(uids: List[str], download_processes: int = 1) -> Dict[str, str]
                 warnings.warn(f"Could not find object with uid {uid}. Skipping it.")
                 continue
             object_path = object_paths[uid]
-            local_path = os.path.join(_VERSIONED_PATH, object_path)
+            local_path = os.path.join(cache_dir, object_path)
             if not os.path.exists(local_path):
                 args.append((uid, object_paths[uid]))
             else:
@@ -182,10 +200,8 @@ def load_objects(uids: List[str], download_processes: int = 1) -> Dict[str, str]
         print(
             f"starting download of {len(args)} objects with {download_processes} processes"
         )
-        start_file_count = len(
-            glob.glob(os.path.join(_VERSIONED_PATH, "glbs", "*", "*.glb"))
-        )
-        args_list = [(*arg, len(args), start_file_count) for arg in args]
+        start_file_count = len(glob.glob(os.path.join(cache_dir, "glbs", "*", "*.glb")))
+        args_list = [(*arg, len(args), start_file_count, cache_dir) for arg in args]
         with multiprocessing.Pool(download_processes) as pool:
             r = pool.starmap(_download_object, args_list)
             for uid, local_path in r:
@@ -193,16 +209,21 @@ def load_objects(uids: List[str], download_processes: int = 1) -> Dict[str, str]
     return out
 
 
-def load_lvis_annotations() -> Dict[str, List[str]]:
+def load_lvis_annotations(
+    *, data_dir: Optional[_DataDir] = None
+) -> Dict[str, List[str]]:
     """Load the LVIS annotations.
 
     If the annotations are not already downloaded, they will be downloaded.
+
+    Args:
+        data_dir: Local cache directory. Defaults to ~/.objaverse/hf-objaverse-v1.
 
     Returns:
         A dictionary mapping the LVIS category to the list of uids in that category.
     """
     hf_url = "https://huggingface.co/datasets/allenai/objaverse/resolve/main/lvis-annotations.json.gz"
-    local_path = os.path.join(_VERSIONED_PATH, "lvis-annotations.json.gz")
+    local_path = os.path.join(_resolve_data_dir(data_dir), "lvis-annotations.json.gz")
     os.makedirs(os.path.dirname(local_path), exist_ok=True)
     if not os.path.exists(local_path):
         urllib.request.urlretrieve(hf_url, local_path)
