@@ -48,6 +48,22 @@ Check out the [Google Colab tutorial](https://colab.research.google.com/drive/15
 
 Polycam data is available by Polycam to academic researchers for non-commercial use upon request and approval from Polycam. For access please fill out [this form](https://forms.gle/HUjYVtS9GKVS5QBXA).
 
+### Objaverse 1.0 cache directory
+
+The Objaverse 1.0 loaders accept an optional `data_dir` for metadata and object files.
+Use the same directory across calls to reuse downloaded files. The default is
+`~/.objaverse/hf-objaverse-v1`.
+
+```python
+from pathlib import Path
+
+import objaverse
+
+data_dir = Path("/mnt/datasets/objaverse-v1")
+uids = objaverse.load_uids(data_dir=data_dir)
+objects = objaverse.load_objects(uids[:1], data_dir=data_dir)
+```
+
 ## Blender Rendering
 
 Blender rendering scripts are available in the [scripts/rendering directory](https://github.com/allenai/objaverse-xl/tree/main/scripts/rendering)!
