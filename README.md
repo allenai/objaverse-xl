@@ -42,6 +42,17 @@ Beyond that, we show strong scaling trends for both Zero123-XL and [PixelNeRF](h
 
 <img src="https://github.com/allenai/objaverse-rendering/assets/28768645/0c8bb433-27df-43a1-8cb8-1772007c0899">
 
+## Install from this checkout
+
+From the repository root, run:
+
+```sh
+python -m pip install .
+python -c "import objaverse.xl; print(sorted(objaverse.xl.downloaders))"
+```
+
+The source checkout supports the GitHub, Sketchfab, and Smithsonian downloaders. When using metadata from another release, keep rows for those sources to download from this checkout.
+
 ## Tutorial
 
 Check out the [Google Colab tutorial](https://colab.research.google.com/drive/15XpZMjrHXuky0IgBbXcsUtb_0g-XWYmN?usp=sharing) to download Objaverse-XL .
