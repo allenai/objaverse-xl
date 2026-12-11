@@ -48,6 +48,42 @@ Check out the [Google Colab tutorial](https://colab.research.google.com/drive/15
 
 Polycam data is available by Polycam to academic researchers for non-commercial use upon request and approval from Polycam. For access please fill out [this form](https://forms.gle/HUjYVtS9GKVS5QBXA).
 
+### Download callbacks on Windows
+
+Run the following example as a Python script. Use a Parquet file of selected
+Objaverse-XL annotations with `fileIdentifier`, `source`, and `sha256` columns.
+Replace `annotations.parquet` with the path to your file.
+
+Windows starts download workers by importing the script in a new Python process.
+Keep the callback at module level so workers can import it, and call
+`download_objects()` under the `if __name__ == "__main__":` guard so workers
+do not start the download again. The Sketchfab downloader uses a worker pool
+even with `processes=1`.
+
+```python
+import pandas as pd
+
+import objaverse.xl as oxl
+
+
+def report_download(local_path, file_identifier, sha256, metadata):
+    print(f"Downloaded {file_identifier} to {local_path}")
+
+
+def main():
+    objects = pd.read_parquet("annotations.parquet")
+    oxl.download_objects(
+        objects=objects,
+        download_dir="downloads",
+        processes=1,
+        handle_found_object=report_download,
+    )
+
+
+if __name__ == "__main__":
+    main()
+```
+
 ## Blender Rendering
 
 Blender rendering scripts are available in the [scripts/rendering directory](https://github.com/allenai/objaverse-xl/tree/main/scripts/rendering)!
