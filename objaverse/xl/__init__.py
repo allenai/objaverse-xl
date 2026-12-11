@@ -7,11 +7,9 @@ import pandas as pd
 from objaverse.xl.github import GitHubDownloader
 from objaverse.xl.sketchfab import SketchfabDownloader
 from objaverse.xl.smithsonian import SmithsonianDownloader
-from objaverse.xl.thingiverse import ThingiverseDownloader
 
 downloaders = {
     "github": GitHubDownloader(),
-    "thingiverse": ThingiverseDownloader(),
     "smithsonian": SmithsonianDownloader(),
     "sketchfab": SketchfabDownloader(),
 }
@@ -135,11 +133,11 @@ def download_objects(
             3D objects.
     """
     sources = set(objects["source"].unique().tolist())
-    all_sources = {"github", "thingiverse", "smithsonian", "sketchfab"}
-
-    if not sources.issubset(all_sources):
+    unavailable = sources.difference(downloaders)
+    if unavailable:
         raise ValueError(
-            f"Invalid sources: {sources}. Must be a subset of {all_sources}."
+            f"Unavailable sources: {sorted(unavailable)}. "
+            f"Available sources: {sorted(downloaders)}."
         )
 
     downloaded_objects = {}
