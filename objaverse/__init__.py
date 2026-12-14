@@ -139,11 +139,12 @@ def load_objects(uids: List[str], download_processes: int = 1) -> Dict[str, str]
     """
     object_paths = _load_object_paths()
     out = {}
+    unique_uids = dict.fromkeys(
+        uid[:-4] if uid.endswith(".glb") else uid for uid in uids
+    )
     if download_processes == 1:
         uids_to_download = []
-        for uid in uids:
-            if uid.endswith(".glb"):
-                uid = uid[:-4]
+        for uid in unique_uids:
             if uid not in object_paths:
                 warnings.warn(f"Could not find object with uid {uid}. Skipping it.")
                 continue
@@ -165,9 +166,7 @@ def load_objects(uids: List[str], download_processes: int = 1) -> Dict[str, str]
             out[uid] = local_path
     else:
         args = []
-        for uid in uids:
-            if uid.endswith(".glb"):
-                uid = uid[:-4]
+        for uid in unique_uids:
             if uid not in object_paths:
                 warnings.warn(f"Could not find object with uid {uid}. Skipping it.")
                 continue
