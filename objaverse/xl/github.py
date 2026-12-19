@@ -4,6 +4,7 @@ import json
 import multiprocessing
 import os
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -33,6 +34,30 @@ FILE_EXTENSIONS = [
     ".abc",
     ".blend",
 ]
+
+
+def _remove_readonly(func, path, _exc_info=None):
+    """Retry a failed removal after clearing the read-only bit.
+
+    Git marks pack files under ``.git/objects/pack`` read-only, so a plain
+    ``shutil.rmtree`` of the ``.git`` directory raises ``PermissionError``
+    on Windows. Clearing the read-only bit and retrying the failing
+    operation lets the removal succeed. Works as both the ``onerror``
+    handler (Python < 3.12, called with an exc-info tuple) and the
+    ``onexc`` handler (Python >= 3.12, called with the exception).
+    """
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
+
+
+def _rmtree(path: str) -> None:
+    """Remove a directory tree, tolerating read-only files (Windows)."""
+    try:
+        # Python >= 3.12
+        shutil.rmtree(path, onexc=_remove_readonly)
+    except TypeError:
+        # Python < 3.12
+        shutil.rmtree(path, onerror=_remove_readonly)
 
 
 class GitHubDownloader(ObjaverseSource):
@@ -319,7 +344,7 @@ class GitHubDownloader(ObjaverseSource):
                 json.dump(file_hashes, f, indent=2)
 
             # remove the .git directory
-            shutil.rmtree(os.path.join(target_directory, ".git"))
+            _rmtree(os.path.join(target_directory, ".git"))
 
             if save_repo_format is None:
                 # remove the paths, since it's not downloaded
